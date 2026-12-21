@@ -1,8 +1,22 @@
+import { toPng } from 'html-to-image';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 
 const A4_WIDTH_PX = 794;
 const A4_HEIGHT_PX = 1123;
+
+const waitForImages = async (container) => {
+  const images = Array.from(container.querySelectorAll('img'));
+  await Promise.all(
+    images.map((img) => {
+      if (img.complete) return Promise.resolve();
+      return new Promise((resolve) => {
+        img.addEventListener('load', resolve, { once: true });
+        img.addEventListener('error', resolve, { once: true });
+      });
+    })
+  );
+};
 
 export const downloadReceiptPDF = async (element, receiptNumber) => {
   if (!element) {
@@ -36,23 +50,35 @@ export const downloadReceiptPDF = async (element, receiptNumber) => {
     if (document.fonts?.ready) {
       await document.fonts.ready;
     }
+    await waitForImages(clone);
 
-    const canvas = await html2canvas(clone, {
-      scale: 2.5,
-      useCORS: true,
-      backgroundColor: '#ffffff',
-      logging: false,
-      width: A4_WIDTH_PX,
-      height: A4_HEIGHT_PX,
-      windowWidth: A4_WIDTH_PX,
-      windowHeight: A4_HEIGHT_PX,
-      x: 0,
-      y: 0,
-      scrollX: 0,
-      scrollY: 0,
-    });
+    let imgData;
+    try {
+      imgData = await toPng(clone, {
+        width: A4_WIDTH_PX,
+        height: A4_HEIGHT_PX,
+        pixelRatio: 2.5,
+        backgroundColor: '#ffffff',
+        cacheBust: true,
+      });
+    } catch {
+      const canvas = await html2canvas(clone, {
+        scale: 2.5,
+        useCORS: true,
+        backgroundColor: '#ffffff',
+        logging: false,
+        width: A4_WIDTH_PX,
+        height: A4_HEIGHT_PX,
+        windowWidth: A4_WIDTH_PX,
+        windowHeight: A4_HEIGHT_PX,
+        x: 0,
+        y: 0,
+        scrollX: 0,
+        scrollY: 0,
+      });
+      imgData = canvas.toDataURL('image/png');
+    }
 
-    const imgData = canvas.toDataURL('image/png');
     const pdf = new jsPDF({
       orientation: 'portrait',
       unit: 'mm',

@@ -4,6 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 
 export const DEFAULT_SETTINGS = {
   businessName: 'RMK Cars and Bikes',
+  ownerName: 'Prop R Krishnaprabhu MBA',
   tagline: 'Pre-Owned Cars & Two-Wheelers | Buy • Sell • Exchange',
   address: 'Kumbakonam, Tamil Nadu',
   phone: '+91 88076 71489',

@@ -87,6 +87,12 @@ const ReceiptTemplate = forwardRef(({ receipt }, ref) => {
                 <p className="text-xs text-slate-200 mt-1">
                   {s.address}
                 </p>
+
+                {s.ownerName && (
+                  <p className="text-xs font-semibold text-blue-200 mt-0.5">
+                    {s.ownerName}
+                  </p>
+                )}
               </div>
             </div>
 
