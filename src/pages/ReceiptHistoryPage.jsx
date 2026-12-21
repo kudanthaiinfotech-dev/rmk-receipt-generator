@@ -18,8 +18,8 @@ import { deleteReceipt, getReceipts } from '../services/receiptService';
 import { formatCurrency, formatDateDisplay } from '../utils/formatters';
 import { downloadReceiptPDF } from '../utils/pdfGenerator';
 import LoadingSpinner from '../components/LoadingSpinner';
-import ConfirmModal from '../components/ConfirmModal';
 import ReceiptTemplate from '../components/ReceiptTemplate';
+import { showConfirmAlert, showErrorAlert, showSuccessAlert } from '../utils/swal';
 
 export default function ReceiptHistoryPage() {
   const [receipts, setReceipts] = useState([]);
@@ -31,9 +31,6 @@ export default function ReceiptHistoryPage() {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [page, setPage] = useState(1);
-
-  const [deleteTarget, setDeleteTarget] = useState(null);
-  const [deleting, setDeleting] = useState(false);
 
   const [pdfTarget, setPdfTarget] = useState(null);
   const [downloadingId, setDownloadingId] = useState(null);
@@ -74,18 +71,21 @@ export default function ReceiptHistoryPage() {
     setPage(1);
   };
 
-  const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
-    setDeleting(true);
+  const handleDeleteClick = async (receipt) => {
+    const confirmed = await showConfirmAlert({
+      title: 'Delete Receipt?',
+      text: `Are you sure you want to permanently delete receipt ${receipt.receiptNumber}?`,
+      confirmText: 'Yes, Delete',
+      isDanger: true,
+    });
+    if (!confirmed) return;
+
     try {
-      await deleteReceipt(deleteTarget._id);
-      toast.success(`Receipt ${deleteTarget.receiptNumber} deleted`);
-      setDeleteTarget(null);
+      await deleteReceipt(receipt._id);
+      await showSuccessAlert('Deleted!', `Receipt ${receipt.receiptNumber} has been deleted.`);
       fetchReceipts();
     } catch (error) {
-      toast.error(error.message || 'Failed to delete receipt');
-    } finally {
-      setDeleting(false);
+      await showErrorAlert('Delete Failed', error.message || 'Failed to delete receipt');
     }
   };
 
@@ -96,9 +96,12 @@ export default function ReceiptHistoryPage() {
     setTimeout(async () => {
       try {
         await downloadReceiptPDF(pdfRef.current, receipt.receiptNumber);
-        toast.success(`Downloaded RMK-Receipt-${receipt.receiptNumber}.pdf`);
+        await showSuccessAlert(
+          'PDF Downloaded!',
+          `RMK-Receipt-${receipt.receiptNumber}.pdf has been saved.`
+        );
       } catch (error) {
-        toast.error(error.message || 'Failed to generate PDF');
+        await showErrorAlert('Download Failed', error.message || 'Failed to generate PDF');
       } finally {
         setDownloadingId(null);
         setPdfTarget(null);
@@ -288,7 +291,7 @@ export default function ReceiptHistoryPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => setDeleteTarget(r)}
+                            onClick={() => handleDeleteClick(r)}
                             className="p-2 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg"
                             title="Delete Receipt"
                           >
@@ -361,7 +364,7 @@ export default function ReceiptHistoryPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setDeleteTarget(r)}
+                        onClick={() => handleDeleteClick(r)}
                         className="p-2 text-red-600 bg-red-50 rounded-lg"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -409,16 +412,6 @@ export default function ReceiptHistoryPage() {
           <ReceiptTemplate ref={pdfRef} receipt={pdfTarget} />
         </div>
       )}
-
-      <ConfirmModal
-        isOpen={Boolean(deleteTarget)}
-        title="Delete Receipt"
-        message={`Are you sure you want to permanently delete receipt ${deleteTarget?.receiptNumber}? This action cannot be undone.`}
-        confirmText="Delete Receipt"
-        loading={deleting}
-        onConfirm={handleConfirmDelete}
-        onCancel={() => setDeleteTarget(null)}
-      />
     </div>
   );
 }

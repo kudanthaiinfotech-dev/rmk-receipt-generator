@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
-import toast from 'react-hot-toast';
 import { Eye, EyeOff, Lock, Mail, LogIn } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import RmkLogo from '../components/RmkLogo';
 import LoadingSpinner from '../components/LoadingSpinner';
+import { showErrorAlert, showSuccessAlert } from '../utils/swal';
 
 export default function LoginPage() {
   const { admin, loading, login } = useAuth();
@@ -28,18 +28,18 @@ export default function LoginPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!email.trim() || !password) {
-      toast.error('Please enter both email and password');
+      await showErrorAlert('Missing Credentials', 'Please enter both email and password.');
       return;
     }
 
     setSubmitting(true);
     try {
       await login(email.trim(), password);
-      toast.success('Welcome back, Admin!');
+      await showSuccessAlert('Welcome Back!', 'Signed in to RMK Cars and Bikes Admin Portal.');
       const from = location.state?.from?.pathname || '/';
       navigate(from, { replace: true });
     } catch (error) {
-      toast.error(error.message || 'Invalid credentials');
+      await showErrorAlert('Login Failed', error.message || 'Invalid credentials');
     } finally {
       setSubmitting(false);
     }

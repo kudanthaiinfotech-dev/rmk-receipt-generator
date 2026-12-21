@@ -1,18 +1,22 @@
 import { useEffect, useState } from 'react';
-import { Save, Calculator } from 'lucide-react';
+import { Save, Calculator, PenTool } from 'lucide-react';
 import { formatCurrency, toDateInputValue } from '../utils/formatters';
+import SignaturePad from './SignaturePad';
 
 const DEFAULT_FORM = {
+  receiptNumber: '',
   receiptDate: toDateInputValue(new Date()),
   seller: {
     name: '',
     address: '',
     contactNumber: '',
+    aadharNumber: '',
   },
   buyer: {
     name: '',
     address: '',
     contactNumber: '',
+    aadharNumber: '',
   },
   vehicle: {
     make: '',
@@ -27,16 +31,34 @@ const DEFAULT_FORM = {
   },
   transaction: {
     type: 'Sale',
+    estimateAmount: '',
     agreedAmount: '',
     amountReceived: '',
     paymentMode: 'Cash',
     referenceNumber: '',
   },
+  signatures: {
+    sellerSignature: '',
+    buyerSignature: '',
+  },
 };
+
+const extractTenDigits = (val = '') => {
+  const digits = String(val).replace(/\D/g, '');
+  if (digits.startsWith('91') && digits.length > 10) {
+    return digits.slice(2, 12);
+  }
+  return digits.slice(0, 10);
+};
+
+const extractTwelveDigits = (val = '') => String(val).replace(/\D/g, '').slice(0, 12);
+
+const formatIndiaPhone = (digits) => (digits ? `+91 ${digits}` : '');
 
 export default function ReceiptForm({
   initialData = null,
   onSubmit,
+  onChange,
   submitting = false,
   submitLabel = 'Save Receipt',
 }) {
@@ -46,16 +68,19 @@ export default function ReceiptForm({
   useEffect(() => {
     if (initialData) {
       setForm({
+        receiptNumber: initialData.receiptNumber || '',
         receiptDate: toDateInputValue(initialData.receiptDate),
         seller: {
           name: initialData.seller?.name || '',
           address: initialData.seller?.address || '',
-          contactNumber: initialData.seller?.contactNumber || '',
+          contactNumber: extractTenDigits(initialData.seller?.contactNumber),
+          aadharNumber: extractTwelveDigits(initialData.seller?.aadharNumber),
         },
         buyer: {
           name: initialData.buyer?.name || '',
           address: initialData.buyer?.address || '',
-          contactNumber: initialData.buyer?.contactNumber || '',
+          contactNumber: extractTenDigits(initialData.buyer?.contactNumber),
+          aadharNumber: extractTwelveDigits(initialData.buyer?.aadharNumber),
         },
         vehicle: {
           make: initialData.vehicle?.make || '',
@@ -70,10 +95,15 @@ export default function ReceiptForm({
         },
         transaction: {
           type: initialData.transaction?.type || 'Sale',
+          estimateAmount: initialData.transaction?.estimateAmount ?? '',
           agreedAmount: initialData.transaction?.agreedAmount ?? '',
           amountReceived: initialData.transaction?.amountReceived ?? '',
           paymentMode: initialData.transaction?.paymentMode || 'Cash',
           referenceNumber: initialData.transaction?.referenceNumber || '',
+        },
+        signatures: {
+          sellerSignature: initialData.signatures?.sellerSignature || '',
+          buyerSignature: initialData.signatures?.buyerSignature || '',
         },
       });
     }
@@ -85,6 +115,35 @@ export default function ReceiptForm({
     !Number.isNaN(agreedNum) && !Number.isNaN(receivedNum)
       ? Math.max(0, Math.round((agreedNum - receivedNum) * 100) / 100)
       : 0;
+
+  useEffect(() => {
+    if (onChange) {
+      onChange({
+        receiptNumber: form.receiptNumber.trim() || 'RMK-PREVIEW',
+        receiptDate: form.receiptDate,
+        seller: {
+          ...form.seller,
+          contactNumber: formatIndiaPhone(form.seller.contactNumber),
+        },
+        buyer: {
+          ...form.buyer,
+          contactNumber: formatIndiaPhone(form.buyer.contactNumber),
+        },
+        vehicle: form.vehicle,
+        transaction: {
+          ...form.transaction,
+          estimateAmount:
+            form.transaction.estimateAmount !== '' && form.transaction.estimateAmount !== null
+              ? Number(form.transaction.estimateAmount)
+              : null,
+          agreedAmount: Number(form.transaction.agreedAmount || 0),
+          amountReceived: Number(form.transaction.amountReceived || 0),
+          balanceAmount,
+        },
+        signatures: form.signatures,
+      });
+    }
+  }, [form, balanceAmount, onChange]);
 
   const updateNested = (section, field, value) => {
     setForm((prev) => ({
@@ -103,15 +162,20 @@ export default function ReceiptForm({
   const validate = () => {
     const newErrors = {};
 
+    if (!form.receiptNumber.trim()) newErrors.receiptNumber = 'Receipt number is required';
     if (!form.receiptDate) newErrors.receiptDate = 'Date is required';
     if (!form.seller.name.trim()) newErrors['seller.name'] = "Seller's name is required";
-    if (!form.seller.contactNumber.trim())
-      newErrors['seller.contactNumber'] = "Seller's contact is required";
+    if (!/^\d{10}$/.test(form.seller.contactNumber))
+      newErrors['seller.contactNumber'] = 'Enter a valid 10-digit mobile number';
+    if (form.seller.aadharNumber && !/^\d{12}$/.test(form.seller.aadharNumber))
+      newErrors['seller.aadharNumber'] = 'Aadhar number must be exactly 12 digits';
     if (!form.seller.address.trim()) newErrors['seller.address'] = "Seller's address is required";
 
     if (!form.buyer.name.trim()) newErrors['buyer.name'] = "Buyer's name is required";
-    if (!form.buyer.contactNumber.trim())
-      newErrors['buyer.contactNumber'] = "Buyer's contact is required";
+    if (!/^\d{10}$/.test(form.buyer.contactNumber))
+      newErrors['buyer.contactNumber'] = 'Enter a valid 10-digit mobile number';
+    if (form.buyer.aadharNumber && !/^\d{12}$/.test(form.buyer.aadharNumber))
+      newErrors['buyer.aadharNumber'] = 'Aadhar number must be exactly 12 digits';
     if (!form.buyer.address.trim()) newErrors['buyer.address'] = "Buyer's address is required";
 
     if (!form.vehicle.make.trim()) newErrors['vehicle.make'] = 'Make is required';
@@ -134,6 +198,14 @@ export default function ReceiptForm({
       newErrors['vehicle.odometerReading'] = 'Valid non-negative odometer reading required';
     }
 
+    if (
+      form.transaction.estimateAmount !== '' &&
+      form.transaction.estimateAmount !== null &&
+      (Number(form.transaction.estimateAmount) < 0 ||
+        Number.isNaN(Number(form.transaction.estimateAmount)))
+    ) {
+      newErrors['transaction.estimateAmount'] = 'Valid non-negative estimate required';
+    }
     if (
       form.transaction.agreedAmount === '' ||
       Number(form.transaction.agreedAmount) < 0 ||
@@ -160,9 +232,16 @@ export default function ReceiptForm({
     if (!validate()) return;
 
     onSubmit({
+      receiptNumber: form.receiptNumber.trim().toUpperCase(),
       receiptDate: form.receiptDate,
-      seller: form.seller,
-      buyer: form.buyer,
+      seller: {
+        ...form.seller,
+        contactNumber: formatIndiaPhone(form.seller.contactNumber),
+      },
+      buyer: {
+        ...form.buyer,
+        contactNumber: formatIndiaPhone(form.buyer.contactNumber),
+      },
       vehicle: {
         ...form.vehicle,
         year: Number(form.vehicle.year),
@@ -170,9 +249,14 @@ export default function ReceiptForm({
       },
       transaction: {
         ...form.transaction,
+        estimateAmount:
+          form.transaction.estimateAmount !== '' && form.transaction.estimateAmount !== null
+            ? Number(form.transaction.estimateAmount)
+            : null,
         agreedAmount: Number(form.transaction.agreedAmount),
         amountReceived: Number(form.transaction.amountReceived),
       },
+      signatures: form.signatures,
     });
   };
 
@@ -191,14 +275,21 @@ export default function ReceiptForm({
         <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-semibold text-slate-600 uppercase mb-1.5">
-              Receipt Number
+              Receipt Number *
             </label>
             <input
               type="text"
-              disabled
-              value={initialData?.receiptNumber || 'Auto-generated on save'}
-              className="w-full px-3.5 py-2.5 text-sm bg-slate-100 text-slate-500 border border-slate-200 rounded-xl cursor-not-allowed font-medium"
+              placeholder="e.g. RMK0001"
+              value={form.receiptNumber}
+              onChange={(e) => {
+                setForm((prev) => ({ ...prev, receiptNumber: e.target.value.toUpperCase() }));
+                if (errors.receiptNumber) setErrors((prev) => ({ ...prev, receiptNumber: '' }));
+              }}
+              className={inputClass('receiptNumber')}
             />
+            {errors.receiptNumber && (
+              <p className="mt-1 text-xs text-red-600">{errors.receiptNumber}</p>
+            )}
           </div>
           <div>
             <label className="block text-xs font-semibold text-slate-600 uppercase mb-1.5">
@@ -244,15 +335,43 @@ export default function ReceiptForm({
               <label className="block text-xs font-semibold text-slate-600 uppercase mb-1.5">
                 Contact Number *
               </label>
-              <input
-                type="tel"
-                placeholder="e.g. 98765 43210"
-                value={form.seller.contactNumber}
-                onChange={(e) => updateNested('seller', 'contactNumber', e.target.value)}
-                className={inputClass('seller.contactNumber')}
-              />
+              <div className="flex">
+                <span className="inline-flex items-center px-3 text-sm font-semibold text-slate-700 bg-slate-100 border border-r-0 border-slate-300 rounded-l-xl select-none">
+                  +91
+                </span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={10}
+                  placeholder="10-digit mobile number"
+                  value={form.seller.contactNumber}
+                  onChange={(e) =>
+                    updateNested('seller', 'contactNumber', extractTenDigits(e.target.value))
+                  }
+                  className={`${inputClass('seller.contactNumber')} rounded-l-none`}
+                />
+              </div>
               {errors['seller.contactNumber'] && (
                 <p className="mt-1 text-xs text-red-600">{errors['seller.contactNumber']}</p>
+              )}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 uppercase mb-1.5">
+                Aadhar Number
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={12}
+                placeholder="12-digit Aadhar number"
+                value={form.seller.aadharNumber}
+                onChange={(e) =>
+                  updateNested('seller', 'aadharNumber', extractTwelveDigits(e.target.value))
+                }
+                className={inputClass('seller.aadharNumber')}
+              />
+              {errors['seller.aadharNumber'] && (
+                <p className="mt-1 text-xs text-red-600">{errors['seller.aadharNumber']}</p>
               )}
             </div>
             <div>
@@ -298,15 +417,43 @@ export default function ReceiptForm({
               <label className="block text-xs font-semibold text-slate-600 uppercase mb-1.5">
                 Contact Number *
               </label>
-              <input
-                type="tel"
-                placeholder="e.g. 98765 43210"
-                value={form.buyer.contactNumber}
-                onChange={(e) => updateNested('buyer', 'contactNumber', e.target.value)}
-                className={inputClass('buyer.contactNumber')}
-              />
+              <div className="flex">
+                <span className="inline-flex items-center px-3 text-sm font-semibold text-slate-700 bg-slate-100 border border-r-0 border-slate-300 rounded-l-xl select-none">
+                  +91
+                </span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={10}
+                  placeholder="10-digit mobile number"
+                  value={form.buyer.contactNumber}
+                  onChange={(e) =>
+                    updateNested('buyer', 'contactNumber', extractTenDigits(e.target.value))
+                  }
+                  className={`${inputClass('buyer.contactNumber')} rounded-l-none`}
+                />
+              </div>
               {errors['buyer.contactNumber'] && (
                 <p className="mt-1 text-xs text-red-600">{errors['buyer.contactNumber']}</p>
+              )}
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 uppercase mb-1.5">
+                Aadhar Number
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={12}
+                placeholder="12-digit Aadhar number"
+                value={form.buyer.aadharNumber}
+                onChange={(e) =>
+                  updateNested('buyer', 'aadharNumber', extractTwelveDigits(e.target.value))
+                }
+                className={inputClass('buyer.aadharNumber')}
+              />
+              {errors['buyer.aadharNumber'] && (
+                <p className="mt-1 text-xs text-red-600">{errors['buyer.aadharNumber']}</p>
               )}
             </div>
             <div>
@@ -514,6 +661,24 @@ export default function ReceiptForm({
 
           <div>
             <label className="block text-xs font-semibold text-slate-600 uppercase mb-1.5">
+              Estimate Amount (₹)
+            </label>
+            <input
+              type="number"
+              min="0"
+              step="any"
+              placeholder="Optional"
+              value={form.transaction.estimateAmount}
+              onChange={(e) => updateNested('transaction', 'estimateAmount', e.target.value)}
+              className={inputClass('transaction.estimateAmount')}
+            />
+            {errors['transaction.estimateAmount'] && (
+              <p className="mt-1 text-xs text-red-600">{errors['transaction.estimateAmount']}</p>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 uppercase mb-1.5">
               Sale Price / Agreed Amount (₹) *
             </label>
             <input
@@ -585,6 +750,26 @@ export default function ReceiptForm({
               className={inputClass('transaction.referenceNumber')}
             />
           </div>
+        </div>
+      </section>
+
+      {/* G. Digital Signatures */}
+      <section className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="px-5 py-3.5 bg-rmk-navy text-white font-semibold text-sm flex items-center gap-2">
+          <PenTool className="w-4 h-4" />
+          <span>G. Signatures (Optional Digital Signature Pad)</span>
+        </div>
+        <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-6">
+          <SignaturePad
+            label="Seller's Signature"
+            value={form.signatures.sellerSignature}
+            onChange={(dataUrl) => updateNested('signatures', 'sellerSignature', dataUrl)}
+          />
+          <SignaturePad
+            label="Buyer's Signature"
+            value={form.signatures.buyerSignature}
+            onChange={(dataUrl) => updateNested('signatures', 'buyerSignature', dataUrl)}
+          />
         </div>
       </section>
 

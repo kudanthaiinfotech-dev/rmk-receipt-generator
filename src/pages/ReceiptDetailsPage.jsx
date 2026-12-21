@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import toast from 'react-hot-toast';
 import { ArrowLeft, Download, Printer, Pencil, Trash2 } from 'lucide-react';
 import { deleteReceipt, getReceiptById } from '../services/receiptService';
 import { downloadReceiptPDF } from '../utils/pdfGenerator';
 import LoadingSpinner from '../components/LoadingSpinner';
 import ReceiptTemplate from '../components/ReceiptTemplate';
-import ConfirmModal from '../components/ConfirmModal';
+import { showConfirmAlert, showErrorAlert, showSuccessAlert } from '../utils/swal';
 
 export default function ReceiptDetailsPage() {
   const { id } = useParams();
@@ -16,8 +15,6 @@ export default function ReceiptDetailsPage() {
   const [receipt, setReceipt] = useState(null);
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     const fetchReceipt = async () => {
@@ -25,7 +22,7 @@ export default function ReceiptDetailsPage() {
         const res = await getReceiptById(id);
         setReceipt(res.receipt);
       } catch (error) {
-        toast.error(error.message || 'Receipt not found');
+        await showErrorAlert('Receipt Not Found', error.message || 'Receipt not found');
         navigate('/receipts');
       } finally {
         setLoading(false);
@@ -38,9 +35,12 @@ export default function ReceiptDetailsPage() {
     setDownloading(true);
     try {
       await downloadReceiptPDF(receiptRef.current, receipt.receiptNumber);
-      toast.success(`Downloaded RMK-Receipt-${receipt.receiptNumber}.pdf`);
+      await showSuccessAlert(
+        'PDF Downloaded!',
+        `RMK-Receipt-${receipt.receiptNumber}.pdf has been saved.`
+      );
     } catch (error) {
-      toast.error(error.message || 'Failed to generate PDF');
+      await showErrorAlert('Download Failed', error.message || 'Failed to generate PDF');
     } finally {
       setDownloading(false);
     }
@@ -51,15 +51,20 @@ export default function ReceiptDetailsPage() {
   };
 
   const handleDelete = async () => {
-    setDeleting(true);
+    const confirmed = await showConfirmAlert({
+      title: 'Delete Receipt?',
+      text: `Are you sure you want to permanently delete receipt ${receipt?.receiptNumber}?`,
+      confirmText: 'Yes, Delete',
+      isDanger: true,
+    });
+    if (!confirmed) return;
+
     try {
       await deleteReceipt(id);
-      toast.success(`Receipt ${receipt.receiptNumber} deleted`);
+      await showSuccessAlert('Deleted!', `Receipt ${receipt.receiptNumber} has been deleted.`);
       navigate('/receipts');
     } catch (error) {
-      toast.error(error.message || 'Failed to delete receipt');
-    } finally {
-      setDeleting(false);
+      await showErrorAlert('Delete Failed', error.message || 'Failed to delete receipt');
     }
   };
 
@@ -114,7 +119,7 @@ export default function ReceiptDetailsPage() {
 
           <button
             type="button"
-            onClick={() => setShowDeleteModal(true)}
+            onClick={handleDelete}
             className="px-4 py-2.5 bg-red-50 border border-red-200 hover:bg-red-100 text-red-700 text-sm font-semibold rounded-xl transition-colors flex items-center gap-2"
           >
             <Trash2 className="w-4 h-4" />
@@ -127,16 +132,6 @@ export default function ReceiptDetailsPage() {
       <div className="overflow-x-auto pb-4">
         <ReceiptTemplate ref={receiptRef} receipt={receipt} />
       </div>
-
-      <ConfirmModal
-        isOpen={showDeleteModal}
-        title="Delete Receipt"
-        message={`Are you sure you want to delete receipt ${receipt?.receiptNumber}? This action cannot be undone.`}
-        confirmText="Delete Receipt"
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setShowDeleteModal(false)}
-      />
     </div>
   );
 }

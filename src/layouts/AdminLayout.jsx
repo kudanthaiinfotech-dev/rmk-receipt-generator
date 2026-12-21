@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import toast from 'react-hot-toast';
 import {
   LayoutDashboard,
   FilePlus2,
   History,
+  Settings,
   LogOut,
   Menu,
   X,
@@ -12,11 +12,13 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import RmkLogo from '../components/RmkLogo';
+import { showConfirmAlert, showSuccessAlert } from '../utils/swal';
 
 const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
   { to: '/receipts/new', label: 'Create Receipt', icon: FilePlus2 },
   { to: '/receipts', label: 'Receipt History', icon: History, end: true },
+  { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
 export default function AdminLayout() {
@@ -25,8 +27,16 @@ export default function AdminLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const handleLogout = async () => {
+    const confirmed = await showConfirmAlert({
+      title: 'Logout?',
+      text: 'Are you sure you want to end your admin session?',
+      confirmText: 'Yes, Logout',
+      isDanger: true,
+    });
+    if (!confirmed) return;
+
     await logout();
-    toast.success('Logged out successfully');
+    await showSuccessAlert('Logged Out', 'You have been signed out safely.');
     navigate('/login');
   };
 
@@ -130,7 +140,7 @@ export default function AdminLayout() {
           </button>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1536px] w-full mx-auto">
           <Outlet />
         </main>
       </div>
